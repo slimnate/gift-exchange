@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+	<title>Gift Exchange</title>
+	<rect width="64" height="64" rx="16" fill="#1F4D3A"/>
+	<rect x="14" y="28" width="36" height="22" rx="4" fill="#F3EEE4"/>
+	<path d="M32 28v22" stroke="#8E3A42" stroke-width="3"/>
+	<path d="M14 36h36" stroke="#8E3A42" stroke-width="3"/>
+	<path d="M32 28c-4-8-14-8-14-2s8 6 14 2z" fill="#A6845B"/>
+	<path d="M32 28c4-8 14-8 14-2s-8 6-14 2z" fill="#C4A574"/>
+</svg>
