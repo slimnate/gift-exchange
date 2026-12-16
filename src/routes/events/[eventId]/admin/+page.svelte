@@ -20,6 +20,13 @@
 	let canIgnorePreviousYear = $state(false);
 	let expiryDays = $state('');
 	let copied = $state<string | null>(null);
+	let removingId = $state<Id<'users'> | null>(null);
+	let removingInviteId = $state<Id<'inviteLinks'> | null>(null);
+
+	function canRemovePeople(status: string, type: string): boolean {
+		if (status === 'setup' || status === 'drawn') return true;
+		return type === 'white_elephant' && status === 'active';
+	}
 
 	$effect(() => {
 		if (!auth.isLoading && !auth.isAuthenticated) void goto(resolve('/'));
@@ -47,6 +54,25 @@
 				expiresInDays: days === '' ? undefined : Number(days),
 			});
 			notice = reusable ? 'Reusable invite created.' : 'One-time invite created.';
+		} catch (cause) {
+			error = actionError(cause);
+		} finally {
+			pending = false;
+		}
+	}
+
+	async function removeInvite(inviteId: Id<'inviteLinks'>) {
+		if (!panel.data) return;
+		pending = true;
+		error = null;
+		notice = null;
+		try {
+			await client.mutation(api.events.deleteInvite, {
+				eventId: panel.data.event.id,
+				inviteId,
+			});
+			removingInviteId = null;
+			notice = 'Reusable link removed.';
 		} catch (cause) {
 			error = actionError(cause);
 		} finally {
@@ -130,6 +156,28 @@
 			.map((row) => row.excludedUserId);
 	}
 
+	async function removePerson(userId: Id<'users'>) {
+		if (!panel.data) return;
+		const clearsDraw = panel.data.event.status === 'drawn';
+		pending = true;
+		error = null;
+		notice = null;
+		try {
+			await client.mutation(api.events.removeParticipant, {
+				eventId: panel.data.event.id,
+				userId,
+			});
+			removingId = null;
+			notice = clearsDraw
+				? 'Removed. The name draw was cleared.'
+				: 'Removed from the exchange.';
+		} catch (cause) {
+			error = actionError(cause);
+		} finally {
+			pending = false;
+		}
+	}
+
 	function toggleOrganizerExclusion(userId: Id<'users'>, excludedUserId: Id<'users'>) {
 		const current = excludedFor(userId);
 		const next = current.includes(excludedUserId)
@@ -201,10 +249,46 @@
 									No expiry
 								{/if}
 							</p>
+							{#if removingInviteId === invite.id}
+								<p class="mt-1 text-cranberry">
+									This link will stop working. People who already joined stay in the exchange.
+								</p>
+							{/if}
 						</div>
-						<button class="btn btn-quiet px-3 py-2" type="button" onclick={() => copy(invite.token)}>
-							{copied === invite.token ? 'Copied' : 'Copy link'}
-						</button>
+						<div class="flex flex-wrap items-center gap-2">
+							<button class="btn btn-quiet px-3 py-2" type="button" onclick={() => copy(invite.token)}>
+								{copied === invite.token ? 'Copied' : 'Copy link'}
+							</button>
+							{#if invite.reusable}
+								{#if removingInviteId === invite.id}
+									<button
+										class="btn btn-primary px-3 py-2"
+										type="button"
+										disabled={pending}
+										onclick={() => removeInvite(invite.id)}
+									>
+										Remove
+									</button>
+									<button
+										class="btn btn-quiet px-3 py-2"
+										type="button"
+										disabled={pending}
+										onclick={() => (removingInviteId = null)}
+									>
+										Cancel
+									</button>
+								{:else}
+									<button
+										class="btn btn-quiet px-3 py-2"
+										type="button"
+										disabled={pending}
+										onclick={() => (removingInviteId = invite.id)}
+									>
+										Remove
+									</button>
+								{/if}
+							{/if}
+						</div>
 					</li>
 				{/each}
 			</ul>
@@ -218,16 +302,64 @@
 					· {panel.data.assignedCount} assigned
 				{/if}
 			</p>
+			{#if event.status === 'drawn'}
+				<p class="mt-2 text-sm text-muted">Removing someone clears the name draw.</p>
+			{:else if event.type === 'secret_santa' && event.status === 'active'}
+				<p class="mt-2 text-sm text-muted">People stay in once the exchange is in progress.</p>
+			{/if}
 			<ul class="mt-3 divide-y divide-line">
 				{#each panel.data.participants as person (person.userId)}
-					<li class="flex items-center justify-between gap-3 py-3 text-sm">
+					<li class="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
 						<div>
-							<p class="font-medium">{displayName(person.name)}</p>
+							<p class="font-medium">
+								{displayName(person.name)}
+								{#if person.isOrganizer}
+									<span class="chip ml-2">Organizer</span>
+								{/if}
+							</p>
 							{#if person.email}
 								<p class="text-muted">{person.email}</p>
 							{/if}
+							{#if removingId === person.userId}
+								<p class="mt-1 text-cranberry">
+									{event.status === 'drawn'
+										? 'This removes them and clears the name draw.'
+										: 'This removes them from the exchange.'}
+								</p>
+							{/if}
 						</div>
-						<span class="chip">{person.hasBought ? 'Purchased' : 'Not yet'}</span>
+						<div class="flex flex-wrap items-center gap-2">
+							<span class="chip">{person.hasBought ? 'Purchased' : 'Not yet'}</span>
+							{#if canRemovePeople(event.status, event.type) && !person.isOrganizer}
+								{#if removingId === person.userId}
+									<button
+										class="btn btn-primary px-3 py-2"
+										type="button"
+										disabled={pending}
+										onclick={() => removePerson(person.userId)}
+									>
+										Remove
+									</button>
+									<button
+										class="btn btn-quiet px-3 py-2"
+										type="button"
+										disabled={pending}
+										onclick={() => (removingId = null)}
+									>
+										Cancel
+									</button>
+								{:else}
+									<button
+										class="btn btn-quiet px-3 py-2"
+										type="button"
+										disabled={pending}
+										onclick={() => (removingId = person.userId)}
+									>
+										Remove
+									</button>
+								{/if}
+							{/if}
+						</div>
 					</li>
 				{/each}
 			</ul>

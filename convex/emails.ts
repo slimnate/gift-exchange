@@ -54,6 +54,53 @@ export const sendDrawComplete = internalMutation({
 	},
 });
 
+export const sendParticipantJoined = internalMutation({
+	args: {
+		eventId: v.id('events'),
+		userId: v.id('users'),
+		joinedAt: v.number(),
+	},
+	returns: v.null(),
+	handler: async (ctx, args) => {
+		const apiKey = env.RESEND_API_KEY;
+		const sender = env.SENDER_EMAIL;
+		if (!apiKey || !sender) return null;
+		const event = await ctx.db.get('events', args.eventId);
+		if (event === null || event.organizerId === args.userId) return null;
+		const organizerEmail = await ctx.runQuery(components.authEmail.verifiedEmails.getPrimaryEmail, {
+			userId: event.organizerId,
+		});
+		if (organizerEmail === null) return null;
+		const joiner = await ctx.db.get('users', args.userId);
+		const joinerEmail = await ctx.runQuery(components.authEmail.verifiedEmails.getPrimaryEmail, {
+			userId: args.userId,
+		});
+		const trimmedName = joiner?.name?.trim() ?? '';
+		const name = trimmedName || joinerEmail || 'Someone';
+		const detail = trimmedName && joinerEmail ? `${trimmedName} (${joinerEmail})` : name;
+		const from = `${env.SENDER_NAME ?? 'Gift Exchange'} <${sender}>`;
+		const site = env.SITE_URL ?? 'http://localhost:5173';
+		const link = `${site}/events/${event._id}/admin`;
+		try {
+			await resend.sendEmail(ctx, {
+				from,
+				to: organizerEmail,
+				subject: `${plain(name)} joined ${plain(event.name)}`,
+				html: `<p><strong>${escapeHtml(detail)}</strong> joined <strong>${escapeHtml(event.name)}</strong>.</p><p><a href="${link}">See who's in</a></p>`,
+				text: `${detail} joined ${event.name}. See who's in: ${link}`,
+				idempotencyKey: `join:${event._id}:${args.userId}:${args.joinedAt}`,
+			});
+		} catch (error) {
+			console.error('Join email failed', error);
+		}
+		return null;
+	},
+});
+
+function plain(value: string): string {
+	return value.replaceAll(/[\r\n]+/g, ' ').trim();
+}
+
 function escapeHtml(value: string): string {
 	return value
 		.replaceAll('&', '&amp;')

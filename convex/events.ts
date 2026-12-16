@@ -1,5 +1,5 @@
 import { v } from 'convex/values';
-import { components } from './_generated/api';
+import { components, internal } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
 import type { MutationCtx, QueryCtx } from './_generated/server';
 import { mutation, query } from './_generated/server';
@@ -358,6 +358,26 @@ export const createInvite = mutation({
 	},
 });
 
+export const deleteInvite = mutation({
+	args: {
+		eventId: v.id('events'),
+		inviteId: v.id('inviteLinks'),
+	},
+	returns: v.null(),
+	handler: async (ctx, args) => {
+		const { event } = await requireOrganizer(ctx, args.eventId);
+		const link = await ctx.db.get('inviteLinks', args.inviteId);
+		if (link === null || link.eventId !== event._id) {
+			throw new Error('That invite link is not part of this exchange.');
+		}
+		if (!link.reusable) {
+			throw new Error('Only reusable links can be removed.');
+		}
+		await ctx.db.delete('inviteLinks', link._id);
+		return null;
+	},
+});
+
 export const previewInvite = query({
 	args: { token: v.string() },
 	returns: v.union(
@@ -442,20 +462,94 @@ export const join = mutation({
 			if (count.length >= 50) {
 				throw new Error('This exchange is full.');
 			}
+			const joinedAt = Date.now();
 			await ctx.db.insert('participants', {
 				eventId: event._id,
 				userId,
 				hasBought: false,
-				joinedAt: Date.now(),
+				joinedAt,
 			});
 			if (!link.reusable) {
 				await ctx.db.patch('inviteLinks', link._id, {
 					usedBy: userId,
-					usedAt: Date.now(),
+					usedAt: joinedAt,
 				});
 			}
+			await ctx.scheduler.runAfter(0, internal.emails.sendParticipantJoined, {
+				eventId: event._id,
+				userId,
+				joinedAt,
+			});
 		}
 		return { eventId: event._id };
+	},
+});
+
+export const removeParticipant = mutation({
+	args: {
+		eventId: v.id('events'),
+		userId: v.id('users'),
+	},
+	returns: v.null(),
+	handler: async (ctx, args) => {
+		const { event } = await requireOrganizer(ctx, args.eventId);
+		if (args.userId === event.organizerId) {
+			throw new Error("You can't remove the organizer.");
+		}
+		const removable =
+			event.status === 'setup' ||
+			event.status === 'drawn' ||
+			(event.type === 'white_elephant' && event.status === 'active');
+		if (!removable) {
+			throw new Error(
+				event.status === 'complete'
+					? 'This exchange is already complete.'
+					: "People can't be removed once the exchange is in progress.",
+			);
+		}
+		const participant = await ctx.db
+			.query('participants')
+			.withIndex('by_event_and_user', (q) =>
+				q.eq('eventId', event._id).eq('userId', args.userId),
+			)
+			.unique();
+		if (participant === null) {
+			throw new Error('That person is not in this exchange.');
+		}
+		if (event.status === 'drawn') {
+			const participants = await participantsFor(ctx, event._id);
+			if (participants.some((member) => member.hasBought)) {
+				throw new Error(
+					'Someone already marked their gift as purchased, so this draw stays as it is.',
+				);
+			}
+			const assignments = await ctx.db
+				.query('assignments')
+				.withIndex('by_giver', (q) => q.eq('eventId', event._id))
+				.take(50);
+			for (const row of assignments) {
+				await ctx.db.delete('assignments', row._id);
+			}
+			const past = await ctx.db
+				.query('pastAssignments')
+				.withIndex('by_event', (q) => q.eq('eventId', event._id))
+				.take(50);
+			for (const row of past) {
+				await ctx.db.delete('pastAssignments', row._id);
+			}
+			await ctx.db.patch('events', event._id, { status: 'setup' });
+		}
+		const exclusions = await ctx.db
+			.query('exclusions')
+			.withIndex('by_event_and_user', (q) => q.eq('eventId', event._id))
+			.take(500);
+		for (const row of exclusions) {
+			if (row.userId === args.userId || row.excludedUserId === args.userId) {
+				await ctx.db.delete('exclusions', row._id);
+			}
+		}
+		await ctx.db.delete('participants', participant._id);
+		return null;
 	},
 });
 
@@ -478,6 +572,7 @@ export const admin = query({
 					name: v.union(v.string(), v.null()),
 					email: v.union(v.string(), v.null()),
 					hasBought: v.boolean(),
+					isOrganizer: v.boolean(),
 					joinedAt: v.number(),
 				}),
 			),
@@ -513,6 +608,7 @@ export const admin = query({
 				name: user?.name ?? null,
 				email,
 				hasBought: participant.hasBought,
+				isOrganizer: participant.userId === event.organizerId,
 				joinedAt: participant.joinedAt,
 			});
 		}
