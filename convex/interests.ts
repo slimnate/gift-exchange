@@ -229,6 +229,39 @@ export const SUGGESTIONS: Record<string, string[]> = {
 	],
 };
 
+export const WHITE_ELEPHANT_IDEAS = [
+	'A single fancy spoon, gift-wrapped with no explanation',
+	'A rock with googly eyes and a handwritten birth certificate',
+	'A puzzle that is one piece',
+	'A whoopee cushion in a ring box',
+	'A trophy engraved "Most Improved at Opening This"',
+	'Socks that are both for the left foot',
+	'A plastic plant with a full care guide',
+	'A calendar that only has Tuesdays',
+	'A framed stock photo labeled "Our Family"',
+	'A banana taped to the box, titled "Art"',
+	'A candle labeled "Gift Bag Interior"',
+	'A tiny broom labeled "For sweeping problems under the rug"',
+	'A book with one word, printed very large',
+	'A coupon for "I will sigh supportively one time"',
+	'Noise-making slippers',
+	'A $1 gift card to somewhere inconvenient',
+	'An instruction manual for a product that does not exist',
+	'A certificate appointing them Mayor of the Living Room',
+	'A snow globe of a parking lot',
+	'A potato presented like jewelry',
+] as const;
+
+export function anotherElephantIdea(current: number): number {
+	const count = WHITE_ELEPHANT_IDEAS.length;
+	if (count < 2) return current;
+	let next = current;
+	while (next === current) {
+		next = Math.floor(Math.random() * count);
+	}
+	return next;
+}
+
 export function suggestionsFor(interests: string[]): { tag: string; ideas: string[] }[] {
 	const groups: { tag: string; ideas: string[] }[] = [];
 	for (const tag of interests) {

@@ -178,6 +178,61 @@
 		color: var(--color-yellow-deep);
 	}
 
+	.elephant-card {
+		background-color: var(--color-card);
+		background-image: radial-gradient(
+			320px 160px at 100% 0%,
+			rgb(142 58 66 / 0.16),
+			rgb(142 58 66 / 0) 72%
+		);
+		background-repeat: no-repeat;
+		border: 1.5px dashed var(--color-cranberry);
+		border-radius: 1.25rem;
+		padding: 1.35rem 1.25rem 1.2rem;
+	}
+
+	.elephant-tag {
+		display: inline-block;
+		transform: rotate(-2deg);
+		background: var(--color-cranberry);
+		color: var(--color-paper);
+		border-radius: 999px;
+		padding: 0.28rem 0.75rem;
+		font-size: 0.78rem;
+		font-weight: 560;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+	}
+
+	.elephant-idea {
+		font-family: var(--font-display);
+		font-size: clamp(1.85rem, 4vw, 2.7rem);
+		line-height: 1.05;
+		max-width: 18ch;
+		margin-top: 1rem;
+	}
+
+	.idea-swap {
+		animation: idea-swap 280ms ease;
+	}
+
+	@keyframes idea-swap {
+		from {
+			opacity: 0;
+			transform: rotate(-2deg) translateY(8px);
+		}
+		to {
+			opacity: 1;
+			transform: none;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.idea-swap {
+			animation: none;
+		}
+	}
+
 	.alert {
 		border-radius: 0.9rem;
 		background: rgb(142 58 66 / 0.08);

@@ -6,6 +6,7 @@
 	import type { Id } from '../../../../convex/_generated/dataModel';
 	import { api } from '../../../../convex/_generated/api';
 	import AssignmentCard from '#lib/components/AssignmentCard.svelte';
+	import WhiteElephantIdea from '#lib/components/WhiteElephantIdea.svelte';
 	import WishlistBoard from '#lib/components/WishlistBoard.svelte';
 	import {
 		actionError,
@@ -148,6 +149,10 @@
 
 		{#if error}
 			<p class="alert" role="alert">{error}</p>
+		{/if}
+
+		{#if event.type === 'white_elephant'}
+			<WhiteElephantIdea />
 		{/if}
 
 		{#if event.type === 'secret_santa' && detail.data.myAssignment}
