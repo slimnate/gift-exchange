@@ -10,6 +10,8 @@
 	--color-pine-deep: #143528;
 	--color-cranberry: #8e3a42;
 	--color-gold: #a6845b;
+	--color-yellow: #e2b340;
+	--color-yellow-deep: #7a5c12;
 	--color-card: #fffdf8;
 	--color-line: #e4d9c8;
 	--color-muted: #6f675f;
@@ -126,6 +128,33 @@
 		box-shadow: 0 0 0 3px rgb(31 77 58 / 0.15);
 	}
 
+	.password-field {
+		position: relative;
+	}
+
+	.password-field .input {
+		padding-right: 2.75rem;
+	}
+
+	.password-toggle {
+		position: absolute;
+		top: 50%;
+		right: 0.35rem;
+		display: inline-flex;
+		transform: translateY(-50%);
+		border: 0;
+		background: transparent;
+		color: var(--color-muted);
+		padding: 0.35rem;
+		border-radius: 999px;
+		cursor: pointer;
+	}
+
+	.password-toggle:hover:not(:disabled) {
+		color: var(--color-ink);
+		background: rgb(31 77 58 / 0.08);
+	}
+
 	.chip {
 		display: inline-flex;
 		align-items: center;
@@ -135,6 +164,16 @@
 		padding: 0.2rem 0.6rem;
 		font-size: 0.78rem;
 		font-weight: 560;
+	}
+
+	.chip-setup {
+		background: rgb(142 58 66 / 0.12);
+		color: var(--color-cranberry);
+	}
+
+	.chip-progress {
+		background: rgb(226 179 64 / 0.28);
+		color: var(--color-yellow-deep);
 	}
 
 	.alert {

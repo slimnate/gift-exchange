@@ -7,7 +7,14 @@
 	import { api } from '../../../../convex/_generated/api';
 	import AssignmentCard from '#lib/components/AssignmentCard.svelte';
 	import WishlistBoard from '#lib/components/WishlistBoard.svelte';
-	import { actionError, displayName, eventTypeLabel, formatBudget, statusLabel } from '#lib/format.ts';
+	import {
+		actionError,
+		displayName,
+		eventTypeLabel,
+		formatBudget,
+		statusChipClass,
+		statusLabel,
+	} from '#lib/format.ts';
 
 	const auth = useAuth();
 	const client = useConvexClient();
@@ -22,6 +29,9 @@
 	let listMessage = $state<string | null>(null);
 	let error = $state<string | null>(null);
 	let exclusionPending = $state(false);
+	let bought = $state(false);
+	let boughtPending = $state(false);
+	let seenBought = $state<boolean | null>(null);
 
 	$effect(() => {
 		if (!auth.isLoading && !auth.isAuthenticated) {
@@ -37,6 +47,12 @@
 	});
 
 	const me = $derived(detail.data?.people.find((person) => person.isYou) ?? null);
+
+	$effect(() => {
+		if (!me || boughtPending || seenBought === me.hasBought) return;
+		seenBought = me.hasBought;
+		bought = me.hasBought;
+	});
 	const others = $derived(detail.data?.people.filter((person) => !person.isYou) ?? []);
 	const budgetLabel = $derived(formatBudget(detail.data?.event.budget));
 
@@ -60,7 +76,10 @@
 	}
 
 	async function setBought(hasBought: boolean) {
-		if (!detail.data) return;
+		if (!detail.data || boughtPending) return;
+		const previous = bought;
+		bought = hasBought;
+		boughtPending = true;
 		error = null;
 		try {
 			await client.mutation(api.events.setHasBought, {
@@ -68,7 +87,10 @@
 				hasBought,
 			});
 		} catch (cause) {
+			bought = previous;
 			error = actionError(cause);
+		} finally {
+			boughtPending = false;
 		}
 	}
 
@@ -115,7 +137,7 @@
 			</p>
 			<div class="mt-2 flex flex-wrap items-end justify-between gap-3">
 				<h1 class="font-display text-5xl leading-none">{event.name}</h1>
-				<span class="chip">{statusLabel(event.status)}</span>
+				<span class={statusChipClass(event.status)}>{statusLabel(event.status)}</span>
 			</div>
 			{#if detail.data.isOrganizer}
 				<a class="btn btn-quiet mt-4" href={resolve('/events/[eventId]/admin', { eventId: event.id })}
@@ -139,6 +161,26 @@
 			</section>
 		{/if}
 
+		<section class="card {bought ? 'border-pine bg-pine/8' : ''}">
+			<label class="flex cursor-pointer items-start gap-4">
+				<input
+					class="mt-1 size-8 shrink-0 accent-pine"
+					type="checkbox"
+					checked={bought}
+					disabled={boughtPending}
+					onchange={(change) => setBought(change.currentTarget.checked)}
+				/>
+				<span>
+					<span class="font-display block text-4xl leading-none">I've purchased a gift</span>
+					<span class="mt-2 block text-sm {bought ? 'text-pine' : 'text-muted'}">
+						{bought
+							? 'The group can see that your gift is bought.'
+							: 'Check this when the gift is bought. Everyone in the exchange can see it.'}
+					</span>
+				</span>
+			</label>
+		</section>
+
 		<section class="card">
 			<h2 class="font-display text-3xl">My wishlist</h2>
 			<p class="mt-1 text-sm text-muted">Everyone in this exchange can read this.</p>
@@ -158,14 +200,6 @@
 					{/if}
 				</div>
 			</form>
-			<label class="mt-4 flex items-center gap-3 text-sm">
-				<input
-					type="checkbox"
-					checked={me?.hasBought ?? false}
-					onchange={(change) => setBought(change.currentTarget.checked)}
-				/>
-				I've purchased a gift
-			</label>
 		</section>
 
 		{#if event.type === 'secret_santa' && event.status === 'setup'}

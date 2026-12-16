@@ -5,7 +5,7 @@
 	import { useAuth, useConvexClient, useQuery } from 'convex-svelte';
 	import type { Id } from '../../../../../convex/_generated/dataModel';
 	import { api } from '../../../../../convex/_generated/api';
-	import { actionError, displayName, eventTypeLabel, statusLabel } from '#lib/format.ts';
+	import { actionError, displayName, eventTypeLabel, statusLabel, statusTextClass } from '#lib/format.ts';
 
 	const auth = useAuth();
 	const client = useConvexClient();
@@ -157,7 +157,8 @@
 				>Back to {event.name}</a
 			>
 			<p class="mt-3 text-xs tracking-[0.14em] text-muted uppercase">
-				{eventTypeLabel(event.type)} · {statusLabel(event.status)}
+				{eventTypeLabel(event.type)} ·
+				<span class={statusTextClass(event.status)}>{statusLabel(event.status)}</span>
 			</p>
 			<h1 class="font-display text-5xl leading-none">Organizer</h1>
 		</header>

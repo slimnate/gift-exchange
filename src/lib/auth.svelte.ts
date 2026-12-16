@@ -4,28 +4,29 @@ import type { ConvexClient } from 'convex/browser';
 import { api } from '../../convex/_generated/api';
 
 const SECRET_KEY = '__convexAuthEmailMagicLinkSecret';
+const RESET_SECRET_KEY = '__convexAuthPasswordResetSecret';
 export const AFTER_LOGIN_KEY = 'gift-exchange-after-login';
 
-type SendResult =
-	| { success: true }
-	| {
-			success: false;
-			userError:
-				| { error: 'INVALID_EMAIL' }
-				| { error: 'RATE_LIMITED'; retryAfterMs: number }
-				| { error: 'OTHER_ERROR'; cause: unknown };
-	  };
+export function consumeAfterLogin(): { kind: 'join'; token: string } | { kind: 'events' } {
+	const next = sessionStorage.getItem(AFTER_LOGIN_KEY);
+	sessionStorage.removeItem(AFTER_LOGIN_KEY);
+	if (next?.startsWith('/join/')) {
+		return { kind: 'join', token: decodeURIComponent(next.slice('/join/'.length)) };
+	}
+	return { kind: 'events' };
+}
 
-type SignInResult =
-	| { status: 'complete' }
-	| {
-			status: 'error';
-			userError:
-				| { error: 'MISSING_SECRET' }
-				| { error: 'INVALID_CHALLENGE' }
-				| { error: 'INCORRECT_CODE' }
-				| { error: 'OTHER_ERROR'; cause: unknown };
-	  };
+type AuthUserError = {
+	error: string;
+	retryAfterMs?: number;
+	minimumLength?: number;
+	maximumLength?: number;
+	cause?: unknown;
+};
+
+type SendResult = { success: true } | { success: false; userError: AuthUserError };
+
+type SignInResult = { status: 'complete' } | { status: 'error'; userError: AuthUserError };
 
 export type AuthHandle = {
 	readonly isLoading: boolean;
@@ -34,6 +35,10 @@ export type AuthHandle = {
 	signOut: () => Promise<void>;
 	sendMagicLink: (email: string) => Promise<SendResult>;
 	signInWithCode: (emailCode: string) => Promise<SignInResult>;
+	signInWithPassword: (email: string, password: string) => Promise<SignInResult>;
+	sendPasswordReset: (email: string) => Promise<SendResult>;
+	checkPasswordReset: (emailCode: string) => Promise<SignInResult>;
+	completePasswordReset: (emailCode: string, newPassword: string) => Promise<SignInResult>;
 };
 
 let handle: AuthHandle | null = null;
@@ -57,6 +62,26 @@ const signedOut: AuthHandle = {
 			status: 'error' as const,
 			userError: { error: 'OTHER_ERROR' as const, cause: 'Sign-in runs in the browser.' },
 		}),
+	signInWithPassword: () =>
+		Promise.resolve({
+			status: 'error' as const,
+			userError: { error: 'OTHER_ERROR' as const, cause: 'Sign-in runs in the browser.' },
+		}),
+	sendPasswordReset: () =>
+		Promise.resolve({
+			success: false as const,
+			userError: { error: 'OTHER_ERROR' as const, cause: 'Sign-in runs in the browser.' },
+		}),
+	checkPasswordReset: () =>
+		Promise.resolve({
+			status: 'error' as const,
+			userError: { error: 'OTHER_ERROR' as const, cause: 'Sign-in runs in the browser.' },
+		}),
+	completePasswordReset: () =>
+		Promise.resolve({
+			status: 'error' as const,
+			userError: { error: 'OTHER_ERROR' as const, cause: 'Sign-in runs in the browser.' },
+		}),
 };
 
 export function setupAppAuth(convex: ConvexClient, deploymentUrl: string): AuthHandle {
@@ -68,6 +93,7 @@ export function setupAppAuth(convex: ConvexClient, deploymentUrl: string): AuthH
 
 	const storage = defaultStorage();
 	const secretKey = `${SECRET_KEY}:${deploymentUrl}`;
+	const resetKey = `${RESET_SECRET_KEY}:${deploymentUrl}`;
 	const authClient = new AuthClient({
 		mode: 'spa',
 		storage,
@@ -129,6 +155,78 @@ export function setupAppAuth(convex: ConvexClient, deploymentUrl: string): AuthH
 				});
 				if (result.status === 'complete') {
 					await storage.removeItem(secretKey);
+					return { status: 'complete' };
+				}
+				return { status: 'error', userError: result.userError };
+			} catch (cause) {
+				return { status: 'error', userError: { error: 'OTHER_ERROR', cause } };
+			}
+		},
+		async signInWithPassword(email, password) {
+			try {
+				const result = await authClient.withSignInPending(async () => {
+					const signedIn = await convex.mutation(api.auth.signInWithEmailPassword, {
+						email,
+						password,
+					});
+					if (signedIn.status === 'complete') {
+						await authClient.setSession(signedIn.tokens);
+					}
+					return signedIn;
+				});
+				if (result.status === 'complete') return { status: 'complete' };
+				return { status: 'error', userError: result.userError };
+			} catch (cause) {
+				return { status: 'error', userError: { error: 'OTHER_ERROR', cause } };
+			}
+		},
+		async sendPasswordReset(email) {
+			try {
+				const result = await convex.mutation(api.auth.startPasswordRecovery, { email });
+				if (result.success) {
+					await storage.setItem(resetKey, result.browserSecret);
+					return { success: true };
+				}
+				return result;
+			} catch (cause) {
+				return { success: false, userError: { error: 'OTHER_ERROR', cause } };
+			}
+		},
+		async checkPasswordReset(emailCode) {
+			const browserSecret = await storage.getItem(resetKey);
+			if (browserSecret === null || browserSecret === undefined || browserSecret === '') {
+				return { status: 'error', userError: { error: 'MISSING_SECRET' } };
+			}
+			try {
+				const result = await convex.query(api.auth.checkPasswordRecovery, {
+					emailCode,
+					browserSecret,
+				});
+				if (result.success) return { status: 'complete' };
+				return { status: 'error', userError: result.userError };
+			} catch (cause) {
+				return { status: 'error', userError: { error: 'OTHER_ERROR', cause } };
+			}
+		},
+		async completePasswordReset(emailCode, newPassword) {
+			const browserSecret = await storage.getItem(resetKey);
+			if (browserSecret === null || browserSecret === undefined || browserSecret === '') {
+				return { status: 'error', userError: { error: 'MISSING_SECRET' } };
+			}
+			try {
+				const result = await authClient.withSignInPending(async () => {
+					const signedIn = await convex.mutation(api.auth.completePasswordRecovery, {
+						emailCode,
+						browserSecret,
+						newPassword,
+					});
+					if (signedIn.status === 'complete') {
+						await authClient.setSession(signedIn.tokens);
+					}
+					return signedIn;
+				});
+				if (result.status === 'complete') {
+					await storage.removeItem(resetKey);
 					return { status: 'complete' };
 				}
 				return { status: 'error', userError: result.userError };

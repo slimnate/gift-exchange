@@ -4,7 +4,7 @@
 	import { useAuth, useQuery } from 'convex-svelte';
 	import { api } from '../../../convex/_generated/api';
 	import { useConvexClient } from 'convex-svelte';
-	import { actionError, eventTypeLabel, formatBudget, statusLabel } from '#lib/format.ts';
+	import { actionError, eventTypeLabel, formatBudget, statusChipClass, statusLabel } from '#lib/format.ts';
 
 	const auth = useAuth();
 	const client = useConvexClient();
@@ -76,7 +76,7 @@
 									</p>
 									<h2 class="font-display mt-1 text-3xl leading-none">{event.name}</h2>
 								</div>
-								<span class="chip">{statusLabel(event.status)}</span>
+								<span class={statusChipClass(event.status)}>{statusLabel(event.status)}</span>
 							</div>
 							<p class="mt-3 text-sm text-muted">
 								{event.isOrganizer ? 'You organize this' : 'You joined this'}
@@ -120,7 +120,7 @@
 				{#if error}
 					<p class="alert" role="alert">{error}</p>
 				{/if}
-				<button class="btn btn-primary" type="submit" disabled={pending}>
+				<button class="btn btn-pine" type="submit" disabled={pending}>
 					{pending ? 'Creating…' : 'Create exchange'}
 				</button>
 			</form>

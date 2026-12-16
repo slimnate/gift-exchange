@@ -15,6 +15,7 @@ export default defineSchema({
 		name: v.optional(v.string()),
 		interests: v.array(v.string()),
 		customInterests: v.optional(v.string()),
+		passwordSetAt: v.optional(v.number()),
 		createdAt: v.number(),
 	}),
 

@@ -3,7 +3,7 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { getAuth } from '#lib/auth.svelte.ts';
-	import { describeAuthError } from '#lib/format.ts';
+	import { authErrorMessage } from '#lib/format.ts';
 
 	const auth = getAuth();
 	const code = $derived(page.url.searchParams.get('code'));
@@ -24,11 +24,11 @@
 		void (async () => {
 			const result = await auth.signInWithCode(emailCode);
 			if (result.status === 'complete') {
-				await goto(resolve('/events'));
+				await goto(resolve('/create-password'));
 				return;
 			}
 			failed = true;
-			message = describeAuthError(result.userError.error);
+			message = authErrorMessage(result.userError);
 		})();
 	});
 </script>

@@ -12,6 +12,9 @@
 	const client = useConvexClient();
 	const token = $derived(page.params.token ?? '');
 	const preview = useQuery(api.events.previewInvite, () => (token === '' ? 'skip' : { token }));
+	const access = useQuery(api.users.accountAccess, () =>
+		session.isAuthenticated ? {} : 'skip',
+	);
 
 	let error = $state<string | null>(null);
 	let joining = $state(false);
@@ -25,6 +28,12 @@
 
 	$effect(() => {
 		if (session.isLoading || !session.isAuthenticated || !preview.data || started) return;
+		if (access.isLoading || !access.data?.hasPassword || !access.data.hasProfile) {
+			if (access.data && (!access.data.hasPassword || !access.data.hasProfile)) {
+				sessionStorage.setItem(AFTER_LOGIN_KEY, page.url.pathname);
+			}
+			return;
+		}
 		if (expired || preview.data.consumed || preview.data.status === 'complete') return;
 		started = true;
 		void join();
@@ -76,7 +85,11 @@
 			<p class="alert">This one-time invite has already been used.</p>
 		{:else if error}
 			<p class="alert" role="alert">{error}</p>
-		{:else if joining || (session.isAuthenticated && convexAuth.isLoading)}
+		{:else if session.isAuthenticated && access.data?.hasPassword === false}
+			<p class="text-sm text-muted">Choose a password to finish signing in.</p>
+		{:else if session.isAuthenticated && access.data?.hasProfile === false}
+			<p class="text-sm text-muted">Add your name to finish signing in.</p>
+		{:else if joining || (session.isAuthenticated && (convexAuth.isLoading || access.isLoading))}
 			<p class="text-sm text-muted">Joining the exchange…</p>
 		{:else if !session.isAuthenticated && !session.isLoading}
 			<button class="btn btn-primary" type="button" onclick={askToSignIn}>Sign in to join</button>

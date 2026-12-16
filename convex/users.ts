@@ -1,12 +1,19 @@
 import { getAuthUserId } from '@convex-dev/auth/server';
 import { v } from 'convex/values';
 import { components } from './_generated/api';
-import { internalMutation, mutation, query } from './_generated/server';
+import { internalMutation, mutation, query, type MutationCtx } from './_generated/server';
 import { INTEREST_SET } from './interests';
 import { requireUserId } from './lib/guards';
 
 const NAME_MAX = 60;
 const NOTE_MAX = 500;
+
+async function insertUser(ctx: MutationCtx) {
+	return await ctx.db.insert('users', {
+		interests: [],
+		createdAt: Date.now(),
+	});
+}
 
 export const createUser = internalMutation({
 	args: {
@@ -17,10 +24,38 @@ export const createUser = internalMutation({
 	},
 	returns: v.id('users'),
 	handler: async (ctx) => {
-		return await ctx.db.insert('users', {
-			interests: [],
-			createdAt: Date.now(),
-		});
+		return await insertUser(ctx);
+	},
+});
+
+export const createPasswordUser = internalMutation({
+	args: {
+		method: v.object({
+			name: v.literal('emailPassword'),
+			profile: v.object({}),
+		}),
+	},
+	returns: v.id('users'),
+	handler: async (ctx) => {
+		return await insertUser(ctx);
+	},
+});
+
+export const accountAccess = query({
+	args: {},
+	returns: v.union(
+		v.null(),
+		v.object({ hasPassword: v.boolean(), hasProfile: v.boolean() }),
+	),
+	handler: async (ctx) => {
+		const userId = await getAuthUserId(ctx);
+		if (userId === null) return null;
+		const user = await ctx.db.get('users', userId);
+		if (user === null) return null;
+		return {
+			hasPassword: user.passwordSetAt !== undefined,
+			hasProfile: (user.name?.trim().length ?? 0) > 0,
+		};
 	},
 });
 
