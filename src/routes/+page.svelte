@@ -115,8 +115,18 @@
 
 		{#if auth.isLoading}
 			<p class="text-sm text-muted">Loading…</p>
+		{:else if auth.isAuthenticated && (access.error || (!access.isLoading && !access.data))}
+			<p class="text-sm leading-relaxed">
+				This browser has a sign-in that no longer matches an account.
+			</p>
+			<button class="btn btn-quiet mt-4" type="button" onclick={() => auth.signOut()}>
+				Sign out
+			</button>
 		{:else if auth.isAuthenticated}
 			<p class="text-sm text-muted">Signing you in…</p>
+			<button class="btn btn-quiet mt-4" type="button" onclick={() => auth.signOut()}>
+				Sign out
+			</button>
 		{:else if step === 'linkSent'}
 			<h2 class="font-display text-3xl">Check your email</h2>
 			<p class="mt-2 text-sm leading-relaxed">

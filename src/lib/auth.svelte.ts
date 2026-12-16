@@ -1,6 +1,6 @@
 import { browser } from '$app/env';
 import { AuthClient, defaultStorage } from '@convex-dev/auth/browser';
-import type { ConvexClient } from 'convex/browser';
+import { ConvexHttpClient, type ConvexClient } from 'convex/browser';
 import { api } from '../../convex/_generated/api';
 
 const SECRET_KEY = '__convexAuthEmailMagicLinkSecret';
@@ -94,15 +94,18 @@ export function setupAppAuth(convex: ConvexClient, deploymentUrl: string): AuthH
 	const storage = defaultStorage();
 	const secretKey = `${SECRET_KEY}:${deploymentUrl}`;
 	const resetKey = `${RESET_SECRET_KEY}:${deploymentUrl}`;
+	// Refresh and sign-out go over HTTP. The websocket client pauses that
+	// socket while it waits for a new token, so sending those mutations on
+	// the socket can leave sign-in and sign-out waiting forever.
+	const http = new ConvexHttpClient(deploymentUrl);
 	const authClient = new AuthClient({
 		mode: 'spa',
 		storage,
 		storageNamespace: deploymentUrl,
 		authApi: {
-			refreshSession: (refreshToken) =>
-				convex.mutation(api.auth.refreshSession, { refreshToken }),
+			refreshSession: (refreshToken) => http.mutation(api.auth.refreshSession, { refreshToken }),
 			signOut: async (refreshToken) => {
-				await convex.mutation(api.auth.signOut, { refreshToken });
+				await http.mutation(api.auth.signOut, { refreshToken });
 			},
 		},
 	});
@@ -124,7 +127,20 @@ export function setupAppAuth(convex: ConvexClient, deploymentUrl: string): AuthH
 			return isAuthenticated;
 		},
 		fetchAccessToken: (args) => authClient.fetchAccessToken(args),
-		signOut: () => authClient.signOut(),
+		signOut: async () => {
+			try {
+				const suffix = deploymentUrl.replace(/[^a-zA-Z0-9]/g, '');
+				const refreshToken = localStorage.getItem(`__convexAuthRefreshToken_${suffix}`);
+				localStorage.removeItem(`__convexAuthJWT_${suffix}`);
+				localStorage.removeItem(`__convexAuthRefreshToken_${suffix}`);
+				if (refreshToken) {
+					void http.mutation(api.auth.signOut, { refreshToken }).catch(() => undefined);
+				}
+			} catch {
+				// Private-mode storage can throw. Still leave the page.
+			}
+			window.location.assign('/');
+		},
 		async sendMagicLink(email) {
 			try {
 				const result = await convex.mutation(api.auth.sendEmailMagicLink, { email });

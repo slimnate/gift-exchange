@@ -4,10 +4,11 @@
 	import { useAuth, useConvexClient, useQuery } from 'convex-svelte';
 	import { api } from '../../../convex/_generated/api';
 	import InterestPicker from '#lib/components/InterestPicker.svelte';
-	import { consumeAfterLogin } from '#lib/auth.svelte.ts';
+	import { consumeAfterLogin, getAuth } from '#lib/auth.svelte.ts';
 	import { actionError } from '#lib/format.ts';
 
 	const auth = useAuth();
+	const session = getAuth();
 	const client = useConvexClient();
 	const viewer = useQuery(api.users.viewer, () => (auth.isAuthenticated ? {} : 'skip'));
 	const access = useQuery(api.users.accountAccess, () => (auth.isAuthenticated ? {} : 'skip'));
@@ -83,6 +84,9 @@
 
 {#if auth.isLoading || viewer.isLoading || (auth.isAuthenticated && access.isLoading)}
 	<p class="text-muted">Loading your profile…</p>
+	<button class="btn btn-quiet mt-4" type="button" onclick={() => session.signOut()}>
+		Sign out
+	</button>
 {:else if viewer.error}
 	<p class="alert" role="alert">{viewer.error.message}</p>
 {:else if viewer.data}

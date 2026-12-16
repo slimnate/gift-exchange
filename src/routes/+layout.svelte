@@ -68,7 +68,6 @@
 	async function signOut() {
 		menuOpen = false;
 		await auth.signOut();
-		await goto(resolve('/'));
 	}
 </script>
 
